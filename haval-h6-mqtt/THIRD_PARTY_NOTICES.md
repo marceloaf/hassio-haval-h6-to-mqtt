@@ -7,6 +7,13 @@ full-chain TLS handling in `gwmApi.js` and `gwmSigning.js` are adapted from
 Source modules: `br_identity.py`, `br_endpoints.py`, `br_request.py`,
 `br_auth_client.py`, `br_material.py`, and `signing.py`.
 
+Additional upstream references for version 1.0.9.4:
+- My GWM Brasil 1.4.3 signing profile: https://github.com/moryoav/ha-gwm-ev/pull/77
+- Dart User-Agent, session preservation, cooldown and CloudWAF diagnostics:
+  https://github.com/havaleiros/hassio-haval-h6-to-mqtt/pull/40
+- First-service mileage warning and exact service milestones:
+  https://github.com/havaleiros/hassio-haval-h6-to-mqtt/pull/32
+
 MIT License
 
 Copyright (c) 2026 Yoav Mor
@@ -28,3 +35,4 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+

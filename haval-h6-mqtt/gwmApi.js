@@ -12,10 +12,12 @@ const STATE_KEY = 'gwmAppSessionV2';
 const APP_HEADERS = {
     rs: '2', terminal: 'GW_APP_GWM', brand: '6', language: 'pt_BR',
     systemtype: '2', regioncode: 'BR', country: 'BR', appid: '6',
-    enterpriseid: 'CC01', channel: 'APP', cver: '1.4.2',
-    'User-Agent': 'okhttp/4.9.3', Accept: 'application/json',
+    enterpriseid: 'CC01', channel: 'APP', cver: '1.4.3',
+    'User-Agent': 'Dart/3.3 (dart:io)', Accept: 'application/json',
 };
 const EXPIRED_CODES = new Set(['570062', '551011', '551004', '551006', '607124']);
+const GATEWAY_SIGNING_CODES = new Set(['607007', '607012', '607099']);
+const AUTH_RETRY_COOLDOWN_MS = 300000;
 const VERIFY_ERRORS = new Set(['308011', '308012', '550002']);
 const hash = value => crypto.createHash('sha256').update(value).digest('hex');
 
@@ -32,12 +34,25 @@ function apiError(code) {
         '308001': 'Conta ou senha recusada pela GWM (308001). Confira a conta exclusiva do HA.',
         '308103': 'Verificação por e-mail necessária (308103).',
         '607501': 'Sessão encerrada por login em outro dispositivo (607501). Saia dessa conta no aplicativo e reinicie o add-on. Use uma conta exclusiva para o HA.',
-        '607012': 'A GWM recusou a assinatura da requisição (607012).',
+        '607007': 'O gateway GWM recusou a identificação do aplicativo (607007). Atualize o add-on; a sessão salva foi preservada.',
+        '607012': 'O gateway GWM recusou a assinatura da requisição (607012). Atualize o add-on; a sessão salva foi preservada.',
+        '607099': 'O gateway GWM recusou a assinatura da requisição (607099). Atualize o add-on; a sessão salva foi preservada.',
         '570062': 'A GWM recusou a sessão do aplicativo (570062).',
         '551011': 'O refresh token foi recusado pela GWM (551011).',
     };
     // Never include vendor response descriptions: they may contain account information.
     return new GwmError(code, messages[code] || `A GWM recusou a requisição (código ${code}).`);
+}
+
+function cloudWafError(response) {
+    // Only expose a bounded event identifier, never raw HTML, JSON or request data.
+    const body = typeof response.data === 'string' ? response.data.slice(0, 65536) : '';
+    const htmlId = body.match(/\bid\s*=\s*["']d["'][^>]*>\s*([^<]{1,128})</i)?.[1]?.trim();
+    const headerId = response.headers?.['block-event-id'];
+    const validId = value => typeof value === 'string' && /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/.test(value.trim());
+    const eventId = [htmlId, headerId].find(validId)?.trim();
+    return new GwmError('HTTP_418', 'A GWM bloqueou a requisição no CloudWAF (HTTP 418). Aguarde antes de tentar novamente.'
+        + (eventId ? ` Event ID: ${eventId}` : ''));
 }
 
 function createVehicleAgent(directory = path.join(__dirname, 'certs')) {
@@ -88,6 +103,13 @@ function createGwmApi({ transport, storage, username, password, verificationCode
     let conflict = false;
     const loginAgent = new https.Agent({ rejectUnauthorized: true, minVersion: 'TLSv1.2' });
 
+    function pauseGateway(error) {
+        state.retryAt = Math.max(state.retryAt || 0, now() + AUTH_RETRY_COOLDOWN_MS);
+        state.lastError = error.message;
+        save();
+        return error;
+    }
+
     async function exchange(method, url, payload, tokens) {
         const body = payload === undefined ? undefined : JSON.stringify(payload);
         const authHost = url.startsWith(AUTH_BASE);
@@ -119,17 +141,22 @@ function createGwmApi({ transport, storage, username, password, verificationCode
                 ? 'Falha TLS na conexão com a GWM. Confira a cadeia de certificados.'
                 : 'Falha de rede ou timeout na conexão com a GWM.');
         }
-        if (response.status === 418) throw new GwmError('HTTP_418', 'A GWM bloqueou a requisição HTTP (418).');
+        if (response.status === 418) throw pauseGateway(cloudWafError(response));
         if (response.status === 429) {
             const retry = Number(response.headers?.['retry-after']);
             state.requestRetryAt = now() + Math.max(300, Number.isFinite(retry) ? retry : 300) * 1000;
             save();
             throw new GwmError('HTTP_429', 'Limite de requisições da GWM atingido (429). Aguarde antes de tentar novamente.');
         }
+        const envelope = response.data;
+        // A signing rejection is a gateway compatibility error even on HTTP 401/403.
+        // It must not invalidate tokens or enter the password-login fallback.
+        if (GATEWAY_SIGNING_CODES.has(String(envelope?.code))) {
+            throw pauseGateway(apiError(String(envelope.code)));
+        }
         if (response.status < 200 || response.status >= 300) {
             throw new GwmError(`HTTP_${response.status}`, `Falha HTTP ${response.status} na conexão com a GWM.`);
         }
-        const envelope = response.data;
         if (!envelope || typeof envelope !== 'object' || typeof envelope.code !== 'string') {
             throw new GwmError('SCHEMA', 'Resposta inesperada da GWM; a sessão salva foi preservada.');
         }
@@ -253,7 +280,8 @@ function createGwmApi({ transport, storage, username, password, verificationCode
                 delete state.tokens;
             } else if (error.code !== 'VERIFY_REQUIRED') {
                 // Throttle credentials, rate limits and transient auth failures, including across restarts.
-                state.retryAt = now() + (error.code === '308001' || error.code === 'HTTP_429' ? 300000 : 30000);
+                state.retryAt = Math.max(state.retryAt || 0, now()
+                    + (error.code === '308001' || error.code === 'HTTP_429' ? AUTH_RETRY_COOLDOWN_MS : 30000));
                 state.lastError = error.message;
             }
             save();
@@ -296,3 +324,4 @@ function createGwmApi({ transport, storage, username, password, verificationCode
 }
 
 module.exports = { createGwmApi, createVehicleAgent, expiresSoon, GwmError, STATE_KEY };
+

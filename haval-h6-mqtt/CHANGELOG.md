@@ -1,5 +1,16 @@
 # Changelog
 
+## [1.0.9.4] - 2026-11-29
+
+- Atualiza a assinatura e o cabeçalho de versão para My GWM Brasil 1.4.3, corrigindo o código 607007.
+- Usa `User-Agent: Dart/3.3 (dart:io)` no fluxo brasileiro para compatibilidade com o login do aplicativo e correção do HTTP 418 relatada no Havaleiros PR #40.
+- Preserva a sessão e aplica pausa persistente de cinco minutos em HTTP 418 ou códigos 607007, 607012 e 607099, inclusive em consultas e respostas HTTP 401/403 com esses códigos.
+- Registra somente um Event ID limitado e validado do CloudWAF, sem expor HTML ou dados de autenticação.
+- Corrige o aviso de revisão conforme Havaleiros PR #32: não avisa antes de 11.000 km e inclui os múltiplos exatos de 12.000 km.
+- Mantém a configuração, a sessão em `/data/storage`, os tópicos MQTT e os controles personalizados existentes.
+- Amplia os testes offline de OTP, renovação, bloqueio, reinício e limites do aviso de revisão.
+
+
 ## [1.0.9.3] - 2026-11-19
 
 - Migra o login brasileiro para o fluxo do aplicativo My GWM, com assinatura por requisição e verificação por e-mail.
@@ -261,3 +272,4 @@
 
 ## [0.0.6] - 2024-06-03
 - Versão inicial consolidada por @paulovitin
+
