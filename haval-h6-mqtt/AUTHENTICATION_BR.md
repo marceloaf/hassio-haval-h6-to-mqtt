@@ -1,4 +1,4 @@
-# Autenticação GWM Brasil — versão 1.0.9.3
+# Autenticação GWM Brasil — versão 1.0.9.4
 
 Esta atualização adapta o add-on às mudanças da API brasileira de novembro de
 2026. Mantém os tópicos MQTT, os identificadores de entidades e os controles
@@ -11,11 +11,24 @@ Depois que a correção estiver no `main` do seu repositório:
 1. Faça um backup do add-on com seus dados.
 2. Em **Settings → Add-ons → Add-on Store → ⋮ → Check for updates**, atualize
    as informações dos repositórios.
-3. Abra **GWM Brasil com MQTT - MF** e instale a versão **1.0.9.3**.
+3. Abra **GWM Brasil com MQTT - MF** e instale a versão **1.0.9.4**.
    Se o Supervisor oferecer **Rebuild** em vez da atualização, reconstrua o add-on.
 4. Mantenha as opções MQTT, o VIN e o PIN existentes.
 
 Não é necessário desinstalar o add-on nem remover suas entidades MQTT.
+
+## Correções desta versão
+
+A versão 1.0.9.4 usa o perfil de assinatura My GWM Brasil 1.4.3 e o
+`User-Agent: Dart/3.3 (dart:io)`, conforme os PRs #77 do ha-gwm-ev e #40 do
+Havaleiros. Preserve a conta e os dados atuais do add-on para reutilizar a sessão.
+Uma cópia local da imagem de teste 1.0.9.3 pode ser substituída pela atualização
+normal, mantendo os dados persistentes.
+
+Se tentativas anteriores já bloquearam o IP público no CloudWAF, o login ainda
+pode receber HTTP 418 até o bloqueio expirar. O add-on preserva a sessão e pausa
+as requisições por cinco minutos; reiniciar não remove essa pausa. Não é
+necessário apagar tokens para instalar esta correção.
 
 ## Conta exclusiva para o Home Assistant
 
@@ -71,8 +84,12 @@ preencha o novo valor e reinicie.
 - **308001:** conta ou senha recusada. Confira as credenciais; alterações de senha
   invalidam a sessão anterior. Há uma pausa de cinco minutos entre tentativas
   recusadas, que persiste nos reinícios.
-- **418 / 607012:** bloqueio HTTP ou assinatura recusada. Confira a versão instalada
-  e envie o log resumido, sem credenciais, para diagnóstico.
+- **HTTP 418:** bloqueio pelo CloudWAF. O log inclui o Event ID quando há um
+  identificador válido, sem registrar o HTML. A sessão é preservada e novas
+  requisições são pausadas por cinco minutos, inclusive após reinício.
+- **607007 / 607012 / 607099:** identificação ou assinatura do aplicativo recusada
+  pelo gateway. Atualize o add-on; os tokens são preservados, sem fallback para
+  login com senha, e há uma pausa persistente de cinco minutos.
 - **429:** o add-on respeita o tempo de espera informado pela GWM, com mínimo de
   cinco minutos; reiniciar não remove essa espera.
 - Falhas de rede ou respostas incompletas durante a renovação preservam a sessão
@@ -82,7 +99,7 @@ preencha o novo valor e reinicie.
 
 Os testes automatizados são locais, com respostas simuladas e certificados já
 existentes no repositório. Cobrem assinatura, OTP, reinício, renovação, conflitos,
-limites de requisição e o caminho do comando de ar-condicionado com temperatura
+limites de requisição, bloqueios CloudWAF, os limites do aviso de revisão e o caminho do comando de ar-condicionado com temperatura
 e duração. Nenhuma credencial real foi utilizada e nenhum comando foi enviado
 a um carro.
 
@@ -96,4 +113,8 @@ ainda precisa de confirmação real no seu Haval H6 PHEV19 2027.
 - [Diagnóstico do add-on, issue 33](https://github.com/havaleiros/hassio-haval-h6-to-mqtt/issues/33)
 - [Implementação de referência f771372](https://github.com/moryoav/ha-gwm-ev/tree/f7713729de428ce15f35416222d1824e77033de3)
 - [Relatos dos testes brasileiros](https://github.com/moryoav/ha-gwm-ev/issues/59)
+- [Rotação de assinatura, ha-gwm-ev PR #77](https://github.com/moryoav/ha-gwm-ev/pull/77)
+- [User-Agent, sessão e CloudWAF, Havaleiros PR #40](https://github.com/havaleiros/hassio-haval-h6-to-mqtt/pull/40)
+- [Aviso de revisão, Havaleiros PR #32](https://github.com/havaleiros/hassio-haval-h6-to-mqtt/pull/32)
 - Atribuição e licença em [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+

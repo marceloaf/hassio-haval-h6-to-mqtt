@@ -1,9 +1,10 @@
 // BR protocol ported from moryoav/ha-gwm-ev, commit f771372 (MIT).
+// Updated to My GWM Brasil 1.4.3 using upstream PR #77.
 // See THIRD_PARTY_NOTICES.md for attribution and license.
 const crypto = require('crypto');
 
-const APP_KEY = '9094558645';
-const APP_SECRET = 'ceffd90b9a8c8deeb82bc9963140aede';
+const APP_KEY = '5009324416';
+const APP_SECRET = 'db9987198c269c2080a2ef4086f3a7df';
 
 function signRequest(method, url, body, timestamp = String(Date.now()), nonce = crypto.randomBytes(8).toString('hex')) {
     const target = new URL(url);
@@ -23,3 +24,4 @@ function signRequest(method, url, body, timestamp = String(Date.now()), nonce = 
 }
 
 module.exports = { signRequest };
+
