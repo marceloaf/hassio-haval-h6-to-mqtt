@@ -35,7 +35,7 @@ const UserMessages = (type) => ({
         BATTERY_12V_ALERT: (val) => type === "code" ? `BATTERY_12V_ALERT@${val}` : `Atenção: A carga da bateria de 12 volts está em ${val}%. Nível de alerta.`,
         TIRE_PRESSURE: (desc, psi, tempValue, tempUnit) =>
                 type === "code" ? `TIRE_PRESSURE@${desc}@${psi}@${tempValue}${tempUnit}` : `A ${desc} está em ${psi} psi com temperatura de ${tempValue}${tempUnit}.`,
-        TIRE_PRESSURE_DEFAULTS: (min, max) => type === "code" ? `TIRE_PRESSURE_DEFAULTS@${min}@${max}` : `A pressão dos pneus recomendada pela montadora é entre ${min} e ${max} psi.`,
+        TIRE_PRESSURE_DEFAULTS: (min, max) => type === "code" ? `TIRE_PRESSURE_DEFAULTS@${min}@${max}` : `A faixa de pressão considerada aceitável é entre ${min} e ${max} psi.`,
         SERVICE_WITH_TOLERANCE: (tolerance) => type === "code" ? `SERVICE_WITH_TOLERANCE@${tolerance}` : `Veículo no limite para revisão. Restam ${tolerance} km antes da perda da garantia.`
 });
 
@@ -105,7 +105,7 @@ function getVehicleStatusHardAnalysis(content) {
                 let tireAlertCount = 0;
                 const checkTirePressure = (tirePressure, tireTemperature) => {
                         if (tirePressure && tireTemperature) {
-                                const psiPressure = Math.floor(parseInt(tirePressure.value) * 0.145038);
+                                const psiPressure = Math.round(parseInt(tirePressure.value) * 0.145038 * 100) / 100;
                                 if (psiPressure < tirePressure.pressure_threshold_min || psiPressure > tirePressure.pressure_threshold_max) {
                                         statusMessage.push(msgs.TIRE_PRESSURE(tirePressure.description, psiPressure, tireTemperature.value, tireTemperature.unit));
                                         tireAlertCount++;
@@ -166,3 +166,4 @@ async function getformattedAddress(lat, lon) {
 }
 
 module.exports = { getVehicleStatusHardAnalysis, getformattedAddress, UserMessages };
+
