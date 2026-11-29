@@ -69,11 +69,13 @@ for (const [code, pressureKey, temperatureKey] of tireMappings) {
         ]) {
             const published = vm.runInNewContext(topic.formula, { value: String(kpa) });
             assert.equal(published, psi);
-            const result = getVehicleStatusHardAnalysis(JSON.stringify({
-                vidro_dianteiro_esquerdo: { value: '0', state_closed: '0' },
-                [pressureKey]: { ...topic, value: String(kpa) },
-                [temperatureKey]: { value: '20', unit: '°C' },
-            }));
+            const status = { vidro_dianteiro_esquerdo: { value: '0', state_closed: '0' } };
+            for (const [otherCode, otherPressure, otherTemperature] of tireMappings) {
+                status[otherPressure] = { ...sensorTopics[otherCode], value: '250' };
+                status[otherTemperature] = { value: '20', unit: '°C' };
+            }
+            status[pressureKey].value = String(kpa);
+            const result = getVehicleStatusHardAnalysis(JSON.stringify(status));
             assert.equal(result, alert
                 ? 'TIRE_PRESSURE@' + topic.description + '@' + psi + '@20°C\nTIRE_PRESSURE_DEFAULTS@35@39'
                 : 'NO_ALERTS');
