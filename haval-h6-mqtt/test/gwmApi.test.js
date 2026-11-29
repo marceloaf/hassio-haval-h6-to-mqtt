@@ -43,9 +43,9 @@ test('BR signature matches independent canonical reference, including query plus
         ['POST', BASE + 'vehicleCharge/setChargingPlan?vin=SYNTHETICVIN000001', '{"enable":false}', 'json={"enable":false}vin=SYNTHETICVIN000001'],
         ['POST', BASE + 'test?z=a%2Bb&empty=&a=%C3%A7', '{"password":"Espaço !"}', 'a=çempty=json={"password":"Espaço!"}z=a+b'],
     ]) {
-        const raw = method + new URL(url).pathname + 'gwm-auth-appkey:9094558645'
+        const raw = method + new URL(url).pathname + 'gwm-auth-appkey:5009324416'
             + 'gwm-auth-nonce:0123456789abcdefgwm-auth-timestamp:1795086000000'
-            + parameters + 'ceffd90b9a8c8deeb82bc9963140aede';
+            + parameters + 'db9987198c269c2080a2ef4086f3a7df';
         // Independent RFC percent-encoding implementation with Dart/JS safe characters.
         const escaped = [...Buffer.from(raw)].map(byte => /[A-Za-z0-9\-_.!~*'()]/.test(String.fromCharCode(byte))
             ? String.fromCharCode(byte) : '%' + byte.toString(16).toUpperCase().padStart(2, '0')).join('');
@@ -69,8 +69,11 @@ test('new app login uses plain password over verified TLS; status uses signed mT
     assert.equal(read.httpsAgent, h.mtls);
     assert.equal(read.headers.iccid, read.headers.deviceId);
     assert.equal(read.headers.gwId, 'gw-one');
-    assert.equal(read.headers['User-Agent'], 'okhttp/4.9.3');
+    assert.equal(read.headers['User-Agent'], 'Dart/3.3 (dart:io)');
     for (const c of h.calls) {
+        assert.equal(c.headers['User-Agent'], 'Dart/3.3 (dart:io)');
+        assert.equal(c.headers.cver, '1.4.3');
+        assert.equal(c.headers['gwm-auth-appkey'], '5009324416');
         assert.equal(c.headers['gwm-auth-sign'], signRequest(c.method, c.url, c.data, c.headers['gwm-auth-timestamp'], c.headers['gwm-auth-nonce'])['gwm-auth-sign']);
         assert.equal(c.maxRedirects, 0);
         assert.equal(c.timeout, 30000);
@@ -92,6 +95,11 @@ test('email challenge survives restart; code is checked then used to complete lo
     await resumed.api.ensureSession();
     assert.ok(resumed.calls[0].url.endsWith('checkVerifyCode'));
     assert.equal(JSON.parse(resumed.calls[0].data).verifyCode, '012345');
+    for (const call of [...h.calls, ...resumed.calls]) {
+        assert.equal(call.headers['User-Agent'], 'Dart/3.3 (dart:io)');
+        assert.equal(call.headers.cver, '1.4.3');
+        assert.equal(call.headers['gwm-auth-appkey'], '5009324416');
+    }
     const login = JSON.parse(resumed.calls[1].data);
     assert.equal(login.deviceId, device);
     assert.equal(login.verifyCode, '012345');
@@ -169,7 +177,10 @@ test('607501 blocks further requests instead of taking the phone session', async
     assert.equal(JSON.parse(h.store.getItem(STATE_KEY)).tokens, undefined);
 });
 
-for (const failure of [FAIL('570062'), FAIL('607501'), new Error('timeout with private request')]) {
+for (const failure of [
+    FAIL('570062'), FAIL('607501'), FAIL('607007'), FAIL('607012'), FAIL('607099'),
+    { status: 418, data: '<html>PRIVATE</html>' }, new Error('timeout with private request'),
+]) {
     test('remote POST is sent once on session rejection or uncertain outcome: ' + (failure.data?.code || 'timeout'), async () => {
         const h = harness([OK(tokens()), failure]);
         await assert.rejects(h.api.post(BASE + 'vehicle/T5/sendCmd', { instructions: ['synthetic'], seqNo: 'sequence' }));
@@ -297,3 +308,76 @@ test('connector uses signed transport for discovery, status and climate commands
     assert.equal(command.body.instructions['0x04'].airConditioner.switchOrder, '1');
     assert.equal(requests.filter(r => r.method === 'POST').length, 1);
 });
+
+const gatewayFailures = [
+    ...['607007', '607012', '607099'].flatMap(code =>
+        [200, 401, 403].map(status => ({ code, response: { ...FAIL(code), status } }))),
+    { code: 'HTTP_418', response: { status: 418, data: '<html>PRIVATE</html>' } },
+];
+
+for (const { code, response } of gatewayFailures) {
+    test('refresh preserves session, pauses five minutes and recovers without password: ' + code + '/' + response.status, async () => {
+        const h = harness([OK(tokens(1795086400)), response, OK(tokens()), OK([])]);
+        await h.api.ensureSession();
+        const before = JSON.parse(h.store.getItem(STATE_KEY));
+        h.advance(100001);
+        await assert.rejects(h.api.ensureSession(), { code });
+        const blocked = JSON.parse(h.store.getItem(STATE_KEY));
+        assert.deepEqual(blocked.tokens, before.tokens);
+        assert.equal(blocked.deviceId, before.deviceId);
+        await assert.rejects(h.api.ensureSession(), { code: 'COOLDOWN' });
+        const restarted = harness([], h.store);
+        await assert.rejects(restarted.api.ensureSession(), { code: 'COOLDOWN' });
+        assert.equal(restarted.calls.length, 0);
+        h.advance(299999);
+        await assert.rejects(h.api.ensureSession(), { code: 'COOLDOWN' });
+        assert.equal(h.calls.length, 2);
+        h.advance(1);
+        await h.api.get(BASE + 'globalapp/vehicle/acquireVehicles');
+        assert.equal(h.calls.filter(c => c.url.endsWith('/loginWithPassword')).length, 1);
+        assert.equal(h.calls.filter(c => c.url.endsWith('/refreshToken')).length, 2);
+        assert.equal(h.calls.length, 4);
+    });
+}
+
+test('gateway refusal on a read pauses polling and survives restart with a valid token', async () => {
+    const h = harness([OK(tokens()), FAIL('607007'), OK([])]);
+    await assert.rejects(h.api.get(BASE + 'globalapp/vehicle/acquireVehicles'), { code: '607007' });
+    const saved = JSON.parse(h.store.getItem(STATE_KEY));
+    await assert.rejects(h.api.get(BASE + 'globalapp/vehicle/acquireVehicles'), { code: 'COOLDOWN' });
+    assert.equal(h.calls.length, 2);
+    const restarted = harness([], h.store);
+    await assert.rejects(restarted.api.ensureSession(), { code: 'COOLDOWN' });
+    assert.deepEqual(JSON.parse(h.store.getItem(STATE_KEY)).tokens, saved.tokens);
+    h.advance(300000);
+    await h.api.get(BASE + 'globalapp/vehicle/acquireVehicles');
+    assert.equal(h.calls.length, 3);
+    assert.ok(h.calls[2].url.includes('acquireVehicles'));
+});
+
+test('fresh login HTTP 418 exposes only a safe event ID and pauses across restart', async () => {
+    for (const [data, headers, expectedId] of [
+        ['<!DOCTYPE html><html>CloudWAF PRIVATE<span id="d">30-400-test-event</span></html>', {}, '30-400-test-event'],
+        ['<html>PRIVATE</html>', { 'block-event-id': 'header-event-123' }, 'header-event-123'],
+        ['<html><span id="d">PRIVATE password</span></html>', { 'block-event-id': 'safe-fallback' }, 'safe-fallback'],
+        [{ password: 'PRIVATE' }, { 'block-event-id': 'PRIVATE password' }, undefined],
+    ]) {
+        const h = harness([{ status: 418, data, headers }, OK(tokens())]);
+        await assert.rejects(h.api.ensureSession(), error => {
+            assert.equal(error.code, 'HTTP_418');
+            assert.match(error.message, /CloudWAF/);
+            assert.ok(!error.message.includes('PRIVATE'));
+            if (expectedId) assert.ok(error.message.includes('Event ID: ' + expectedId));
+            else assert.ok(!error.message.includes('Event ID:'));
+            return true;
+        });
+        await assert.rejects(h.api.ensureSession(), { code: 'COOLDOWN' });
+        const restarted = harness([], h.store);
+        await assert.rejects(restarted.api.ensureSession(), { code: 'COOLDOWN' });
+        assert.equal(restarted.calls.length, 0);
+        h.advance(300000);
+        await h.api.ensureSession();
+        assert.equal(h.calls.length, 2);
+    }
+});
+
