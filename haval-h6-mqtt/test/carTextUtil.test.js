@@ -49,3 +49,40 @@ test('add-on and npm lock versions agree', () => {
     assert.equal(lock.packages[''].version, config.version);
 });
 
+
+const mapSandbox = { module: { exports: {} } };
+vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../map.js'), 'utf8'), mapSandbox);
+const { sensorTopics } = mapSandbox.module.exports;
+const tireMappings = [
+    ['2101002', 'pressao_do_pneu_dianteiro_direito', 'temperatura_do_pneu_dianteiro_direito'],
+    ['2101001', 'pressao_do_pneu_dianteiro_esquerdo', 'temperatura_do_pneu_dianteiro_esquerdo'],
+    ['2101004', 'pressao_do_pneu_traseiro_direito', 'temperatura_do_pneu_traseiro_direito'],
+    ['2101003', 'pressao_do_pneu_traseiro_esquerdo', 'temperatura_do_pneu_traseiro_esquerdo'],
+];
+
+for (const [code, pressureKey, temperatureKey] of tireMappings) {
+    test('pressure sensor and alert agree to two decimals: ' + pressureKey, () => {
+        const topic = sensorTopics[code];
+        for (const [kpa, psi, alert] of [
+            [240, 34.81, true], [242, 35.1, false], [250, 36.26, false],
+            [268, 38.87, false], [269, 39.02, true], [270, 39.16, true],
+        ]) {
+            const published = vm.runInNewContext(topic.formula, { value: String(kpa) });
+            assert.equal(published, psi);
+            const result = getVehicleStatusHardAnalysis(JSON.stringify({
+                vidro_dianteiro_esquerdo: { value: '0', state_closed: '0' },
+                [pressureKey]: { ...topic, value: String(kpa) },
+                [temperatureKey]: { value: '20', unit: '°C' },
+            }));
+            assert.equal(result, alert
+                ? 'TIRE_PRESSURE@' + topic.description + '@' + psi + '@20°C\nTIRE_PRESSURE_DEFAULTS@35@39'
+                : 'NO_ALERTS');
+        }
+    });
+}
+
+test('pressure range wording does not present integration thresholds as manufacturer advice', () => {
+    assert.equal(sandbox.module.exports.UserMessages('text').TIRE_PRESSURE_DEFAULTS(35, 39),
+        'A faixa de pressão considerada aceitável é entre 35 e 39 psi.');
+});
+
