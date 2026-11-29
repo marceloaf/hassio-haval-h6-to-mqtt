@@ -14,6 +14,10 @@ Additional upstream references for version 1.0.9.4:
 - First-service mileage warning and exact service milestones:
   https://github.com/havaleiros/hassio-haval-h6-to-mqtt/pull/32
 
+- Two-decimal tyre pressure rounding and acceptable-range wording:
+  https://github.com/dsalbuquerque/hassio-haval-h6-to-mqtt/commit/19e12637e0507978a9a7e86938f22c2bfbf6dd05
+  Applied to alerts and the four sensor conversion formulas in this fork.
+
 MIT License
 
 Copyright (c) 2026 Yoav Mor
@@ -35,4 +39,5 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
 

@@ -2,6 +2,8 @@
 
 ## [1.0.9.4] - 2026-11-29
 
+- Publica a pressão dos quatro pneus e calcula seus alertas em psi com até duas casas decimais, arredondando em vez de truncar para inteiro; descreve os limites como faixa aceitável da integração (referência: dsalbuquerque, commit 19e1263).
+
 - Atualiza a assinatura e o cabeçalho de versão para My GWM Brasil 1.4.3, corrigindo o código 607007.
 - Usa `User-Agent: Dart/3.3 (dart:io)` no fluxo brasileiro para compatibilidade com o login do aplicativo e correção do HTTP 418 relatada no Havaleiros PR #40.
 - Preserva a sessão e aplica pausa persistente de cinco minutos em HTTP 418 ou códigos 607007, 607012 e 607099, inclusive em consultas e respostas HTTP 401/403 com esses códigos.
@@ -272,4 +274,5 @@
 
 ## [0.0.6] - 2024-06-03
 - Versão inicial consolidada por @paulovitin
+
 
